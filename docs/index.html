@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contribution — wwmogu</title>
+<meta name="description" content="Every day I contributed is a brick. Aim, fire a volley of embers, and break them all.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Noto+Serif:ital,wght@1,700&display=swap" rel="stylesheet">
+<!--
+  Playable version of the "Contribution" game on github.com/wwmogu.
+  Same rules as tools/game.py (which bakes the self-playing replay for the README):
+  every contribution day is a brick; busier days have more hit points.
+  Drag (or move the mouse) to aim, release (or click) to fire 30 embers.
+  Data: contributions.json published daily by .github/workflows/main.yml.
+-->
+<style>
+  :root{
+    --ink0:#07080c;--ink1:#0d0e14;--ink2:#161720;--ink3:#1e1f2b;
+    --paper:#f4eee3;--soft:#bdb6aa;--muted:#8a8693;--dim:#4b4956;
+    --ember:#ff5f2e;--flame:#ff9440;--gold:#ffd28f;--line:rgba(255,255,255,.09);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:radial-gradient(1200px 500px at 50% 115%,rgba(255,95,46,.16),transparent 70%),var(--ink0);
+    color:var(--paper);font:14px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace;
+    display:flex;flex-direction:column;align-items:center;padding:28px 16px 40px;min-height:100%}
+  header{width:100%;max-width:1200px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+  h1{margin:0;font:italic 700 clamp(26px,4vw,40px)/1 "Noto Serif",Georgia,serif;
+    background:linear-gradient(90deg,var(--paper) 0 40%,var(--gold) 50%,var(--flame) 55%,var(--paper) 65%) 0 0/300% 100%;
+    -webkit-background-clip:text;background-clip:text;color:transparent;animation:sheen 8s ease-in-out infinite}
+  @keyframes sheen{0%,40%{background-position:100% 0}80%,100%{background-position:0 0}}
+  .sub{color:var(--muted);font-size:12px;letter-spacing:.08em;margin-top:8px}
+  .stats{display:flex;gap:22px}
+  .stat b{display:block;font-size:22px;color:var(--gold);font-weight:700;line-height:1.1}
+  .stat span{color:var(--muted);font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+  .stage{position:relative;width:100%;max-width:1200px}
+  canvas{display:block;width:100%;height:auto;border-radius:20px;border:1px solid var(--line);
+    background:linear-gradient(var(--ink1),var(--ink0));touch-action:none;cursor:crosshair}
+  .bar{width:100%;max-width:1200px;display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+  .hint{color:var(--muted);font-size:12px}
+  .btns{display:flex;gap:8px}
+  button{font:inherit;font-size:12px;color:var(--paper);background:var(--ink2);border:1px solid var(--line);
+    border-radius:999px;padding:8px 16px;cursor:pointer;letter-spacing:.06em}
+  button:hover{border-color:var(--muted)}
+  button[aria-pressed="true"]{border-color:var(--flame);color:var(--gold)}
+  .over{position:absolute;inset:0;display:none;place-items:center;text-align:center;border-radius:20px;
+    background:rgba(7,8,12,.72);backdrop-filter:blur(3px)}
+  .over.show{display:grid}
+  .over h2{margin:0 0 6px;font:italic 700 clamp(24px,4vw,38px)/1.2 "Noto Serif",Georgia,serif;color:var(--paper)}
+  .over p{margin:0 0 18px;color:var(--soft)}
+  .over button{background:linear-gradient(var(--gold),var(--flame));color:var(--ink0);border:0;font-weight:700;padding:10px 22px}
+  a{color:var(--soft)}
+  footer{margin-top:22px;color:var(--dim);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Contribution</h1>
+    <div class="sub" id="sub">EVERY DAY I SHIPPED SOMETHING IS A BRICK</div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="volleys">0</b><span>Volleys</span></div>
+    <div class="stat"><b id="left">–</b><span>Bricks left</span></div>
+    <div class="stat"><b id="best">–</b><span>Best</span></div>
+  </div>
+</header>
+
+<div class="stage">
+  <canvas id="c" width="1200" height="560" aria-label="Game field: aim and fire embers at the contribution bricks"></canvas>
+  <div class="over" id="over"><div><h2 id="ot">Cleared</h2><p id="op"></p><button id="again" type="button">Play again</button></div></div>
+</div>
+
+<div class="bar">
+  <div class="hint">Aim through the chimney · release to fire 70 embers · trapped embers burn out after 6s · <kbd>Space</kbd> fast-forward</div>
+  <div class="btns">
+    <button id="fast" type="button" aria-pressed="false">2× speed</button>
+    <button id="restart" type="button">Restart</button>
+  </div>
+</div>
+<footer><a href="https://github.com/wwmogu">github.com/wwmogu</a></footer>
+
+<script>
+(() => {
+  // ── rules, shared with tools/game.py ───────────────────────────────────
+  const W = 1200, H = 560, WALL = 30, TOP = 26, FLOOR = 512;
+  const PITCH = 20, SIZE = 17, GY = 46;
+  const R = 4.5, SPEED = 780, DT = 1 / 200, BALLS = 70, SPACING = .05;
+  const HP = {1: 4, 2: 8, 3: 14, 4: 20};
+  // the chamber around the bricks: floor at CB with one opening (SX ± SLOT),
+  // a short chimney under it, and a round bumper just above it
+  const CB = 214, SX = W / 2, SLOT = 26, CH = 34, BUMPER = [SX, 194, 9], LIFE = 6;
+  const SOLIDS = [[WALL, CB, SX - SLOT - WALL, 4], [SX + SLOT, CB, W - WALL - SX - SLOT, 4],
+                  [SX - SLOT - 4, CB, 4, CH], [SX + SLOT, CB, 4, CH]];
+  const SHADE = ['#5c2a17', '#9c4119', '#e0632a', '#ffb36b'];
+  const shade = left => left >= 14 ? 3 : left >= 8 ? 2 : left >= 4 ? 1 : 0;
+  const USER = 'wwmogu';
+  const SOURCES = [
+    `https://raw.githubusercontent.com/${USER}/${USER}/contribution_game/contributions.json`,
+    '../assets/contributions.json',
+  ];
+
+  const cv = document.getElementById('c'), cx = cv.getContext('2d');
+  const $ = id => document.getElementById(id);
+  let data, bricks, launcherX, aim = null, balls = [], spawnLeft = 0, spawnClock = 0, firstLand = null;
+  let volleys = 0, flying = false, speed = 1, particles = [], shake = 0, acc = 0, last = 0, empties = [], wallHits = [], bumpFlash = 0, clock = 0;
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  };
+
+  function demo() {
+    let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const cells = [];
+    for (let c = 0; c < 53; c++) for (let r = 0; r < 7; r++) {
+      const x = rnd(); if (x > .7) cells.push([c, r, x > .98 ? 4 : x > .94 ? 3 : x > .88 ? 2 : 1]);
+    }
+    return {user: USER, cols: 53, cells};
+  }
+
+  async function load() {
+    for (const url of SOURCES) {
+      try { const r = await fetch(url, {cache: 'no-store'}); if (r.ok) return await r.json(); } catch (e) {}
+    }
+    $('sub').textContent = 'DEMO DATA · LIVE DATA APPEARS AFTER THE DAILY UPDATE';
+    return demo();
+  }
+
+  function reset() {
+    const gx = (W - (data.cols * PITCH - (PITCH - SIZE))) / 2;
+    const lit = new Set(data.cells.map(([c, r]) => c + ',' + r));
+    empties = [];
+    for (let c = 0; c < data.cols; c++) for (let r = 0; r < 7; r++)
+      if (!lit.has(c + ',' + r)) empties.push([gx + c * PITCH, GY + r * PITCH]);
+    bricks = data.cells.map(([c, r, lv]) => ({x: gx + c * PITCH, y: GY + r * PITCH, hp: HP[lv], lv, flash: 0}));
+    launcherX = SX - 170; balls = []; particles = []; wallHits = []; volleys = 0; flying = false; aim = null;
+    $('over').classList.remove('show');
+    hud();
+  }
+
+  function hud() {
+    $('volleys').textContent = volleys;
+    $('left').textContent = bricks.filter(b => b.hp > 0).length;
+    const best = store.get('contribution-best'); $('best').textContent = best || '–';
+  }
+
+  // ── input ──────────────────────────────────────────────────────────────
+  function toField(e) {
+    const r = cv.getBoundingClientRect();
+    return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height];
+  }
+  function aimAt(e) {
+    if (flying) return;
+    const [x, y] = toField(e);
+    let a = Math.atan2(FLOOR - R - y, x - launcherX);
+    if (a < 0) a = x > launcherX ? .2 : Math.PI - .2;
+    aim = Math.min(Math.max(a, .2), Math.PI - .2);
+  }
+  cv.addEventListener('pointermove', aimAt);
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); aimAt(e); });
+  cv.addEventListener('pointerup', e => { aimAt(e); fire(); });
+  cv.addEventListener('pointerleave', () => { if (!flying) aim = null; });
+  addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); toggleFast(); } });
+  $('fast').onclick = toggleFast;
+  $('restart').onclick = reset;
+  $('again').onclick = reset;
+  function toggleFast() { speed = speed === 1 ? 2.5 : 1; $('fast').setAttribute('aria-pressed', speed > 1); }
+
+  function fire() {
+    if (flying || aim == null || !bricks.some(b => b.hp > 0)) return;
+    flying = true; spawnLeft = BALLS; spawnClock = 0; firstLand = null; volleys++;
+    balls = []; hud();
+  }
+
+  // ── physics (fixed step, same as the replay) ───────────────────────────
+  const bottom = () => Math.max(...bricks.map(b => b.y)) + SIZE;
+  function box(px, py, nx, ny, bx, by, bw, bh, b) {
+    if (!(nx + R > bx && nx - R < bx + bw && ny + R > by && ny - R < by + bh)) return null;
+    const inx = px + R > bx && px - R < bx + bw, iny = py + R > by && py - R < by + bh;
+    if (inx && !iny) { b.vy = -b.vy; return [nx, py]; }
+    if (iny && !inx) { b.vx = -b.vx; return [px, ny]; }
+    b.vx = -b.vx; b.vy = -b.vy; return [px, py];
+  }
+  function step() {
+    clock += DT;
+    if (spawnLeft > 0) {
+      spawnClock -= DT;
+      if (spawnClock <= 0) {
+        balls.push({x: launcherX, y: FLOOR - R, vx: Math.cos(aim) * SPEED, vy: -Math.sin(aim) * SPEED, trail: [], inside: null});
+        spawnLeft--; spawnClock += SPACING;
+      }
+    }
+    const bot = bottom();
+    for (const b of balls) {
+      if (b.done) continue;
+      const px = b.x, py = b.y;
+      let nx = px + b.vx * DT, ny = py + b.vy * DT;
+      if (nx < WALL + R) { nx = WALL + R; b.vx = Math.abs(b.vx); wallHits.push({x: WALL, y: ny, v: true, life: 1}); }
+      else if (nx > W - WALL - R) { nx = W - WALL - R; b.vx = -Math.abs(b.vx); wallHits.push({x: W - WALL, y: ny, v: true, life: 1}); }
+      if (ny < TOP + R) { ny = TOP + R; b.vy = Math.abs(b.vy); wallHits.push({x: nx, y: TOP, v: false, life: 1}); }
+      if (b.vy > 0 && ny >= FLOOR - R) {
+        b.done = true; b.x = nx; b.y = FLOOR - R;
+        if (firstLand == null) firstLand = nx;
+        continue;
+      }
+      for (const s of SOLIDS) {
+        const hit = box(px, py, nx, ny, ...s, b);
+        if (hit) { [nx, ny] = hit; if (s[3] === 4 && py < CB) wallHits.push({x: nx, y: CB, v: false, life: 1}); break; }
+      }
+      const dx = nx - BUMPER[0], dy = ny - BUMPER[1], d = Math.hypot(dx, dy);
+      if (d < R + BUMPER[2]) {
+        const ux = dx / d, uy = dy / d, dot = b.vx * ux + b.vy * uy;
+        if (dot < 0) { b.vx -= 2 * dot * ux; b.vy -= 2 * dot * uy; }
+        nx = BUMPER[0] + ux * (R + BUMPER[2] + .1); ny = BUMPER[1] + uy * (R + BUMPER[2] + .1);
+        bumpFlash = 1;
+      }
+      if (ny - R < bot) {
+        for (const k of bricks) {
+          if (k.hp <= 0) continue;
+          const hit = box(px, py, nx, ny, k.x, k.y, SIZE, SIZE, b);
+          if (hit) {
+            [nx, ny] = hit; k.hp--; k.flash = 1;
+            if (k.hp <= 0) burst(k);
+            break;
+          }
+        }
+      }
+      b.x = nx; b.y = ny;
+      if (b.inside == null && ny < CB) b.inside = clock;
+      if (b.inside != null && ny < CB && clock - b.inside > LIFE) { b.done = true; fizzle(b); }
+    }
+    if (spawnLeft === 0 && balls.length && balls.every(b => b.done)) land();
+  }
+
+  function fizzle(b) {                       // an ember that burnt out in the chamber
+    for (let i = 0; i < 5; i++) {
+      const a = Math.random() * Math.PI * 2;
+      particles.push({x: b.x, y: b.y, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40 - 20, life: .6, col: '#ff9440'});
+    }
+  }
+
+  function land() {
+    flying = false; balls = [];
+    launcherX = Math.min(Math.max(firstLand ?? launcherX, WALL + 20), W - WALL - 20);
+    hud();
+    if (!bricks.some(b => b.hp > 0)) {
+      const best = +store.get('contribution-best') || Infinity;
+      if (volleys < best) store.set('contribution-best', volleys);
+      $('ot').textContent = 'Cleared';
+      $('op').textContent = `${bricks.length} days of work, broken in ${volleys} volley${volleys > 1 ? 's' : ''}` +
+        (volleys < best && best !== Infinity ? ' — new best!' : '');
+      hud();
+      setTimeout(() => $('over').classList.add('show'), 700);
+    }
+  }
+
+  function burst(k) {
+    const n = 14 + k.lv * 6, cxk = k.x + SIZE / 2, cyk = k.y + SIZE / 2;
+    const col = ['#ff9440', '#ff9440', '#ffd28f', '#fff2d9'][k.lv - 1];
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI * 2 * i / n + Math.random() * .3, v = 60 + Math.random() * (90 + k.lv * 40);
+      particles.push({x: cxk, y: cyk, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col});
+    }
+    shake = Math.min(6, shake + k.lv * 1.2);
+  }
+
+  // ── drawing ────────────────────────────────────────────────────────────
+  const DIG = {0:'111101101101111',1:'010110010010111',2:'111001111100111',3:'111001111001111',4:'101101111001001',
+    5:'111100111001111',6:'111100111101111',7:'111001001001001',8:'111101111101111',9:'111101111001111'};
+  function num(v, x0, y0, s = 1.8) {
+    const t = String(v), w = t.length * 3 * s + (t.length - 1) * s;
+    let x = x0 - w / 2;
+    for (const ch of t) {
+      const bits = DIG[ch];
+      for (let i = 0; i < 15; i++) if (bits[i] === '1') cx.fillRect(x + (i % 3) * s, y0 - 2.5 * s + Math.floor(i / 3) * s, s, s);
+      x += 4 * s;
+    }
+  }
+  function rr(x, y, w, h, r) { cx.beginPath(); cx.roundRect ? cx.roundRect(x, y, w, h, r) : cx.rect(x, y, w, h); }
+
+  function draw(dtReal) {
+    cx.setTransform(1, 0, 0, 1, 0, 0);
+    cx.clearRect(0, 0, W, H);
+    if (shake > 0) { cx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= .86; if (shake < .2) shake = 0; }
+    const g = cx.createRadialGradient(W / 2, H + 40, 0, W / 2, H + 40, 760);
+    g.addColorStop(0, 'rgba(255,95,46,.22)'); g.addColorStop(1, 'rgba(255,95,46,0)');
+    cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+
+    // the arena: a frame the embers visibly bounce off; the ground is its floor
+    cx.fillStyle = 'rgba(255,255,255,.018)'; rr(WALL, TOP, W - 2 * WALL, FLOOR - TOP, 14); cx.fill();
+    const fr = cx.createLinearGradient(0, TOP, 0, FLOOR);
+    fr.addColorStop(0, 'rgba(255,210,143,.5)'); fr.addColorStop(.7, 'rgba(255,148,64,.22)'); fr.addColorStop(1, 'rgba(255,148,64,.45)');
+    cx.strokeStyle = fr; cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(WALL, FLOOR); cx.lineTo(WALL, TOP + 14); cx.quadraticCurveTo(WALL, TOP, WALL + 14, TOP);
+    cx.lineTo(W - WALL - 14, TOP); cx.quadraticCurveTo(W - WALL, TOP, W - WALL, TOP + 14); cx.lineTo(W - WALL, FLOOR); cx.stroke();
+    cx.strokeStyle = 'rgba(255,210,143,.8)'; cx.lineWidth = 2.4; cx.lineCap = 'round';
+    for (const s of [1, -1]) {
+      const x = s > 0 ? WALL : W - WALL;
+      cx.beginPath(); cx.moveTo(x, TOP + 40); cx.lineTo(x, TOP + 14); cx.quadraticCurveTo(x, TOP, x + 14 * s, TOP); cx.lineTo(x + 40 * s, TOP); cx.stroke();
+    }
+    // the chamber: floor with one opening, chimney under it, bumper above it
+    cx.fillStyle = 'rgba(255,255,255,.02)'; rr(WALL, TOP, W - 2 * WALL, CB - TOP, 14); cx.fill();
+    cx.lineCap = 'butt'; cx.lineJoin = 'round';
+    cx.strokeStyle = 'rgba(255,210,143,.55)'; cx.lineWidth = 2;
+    cx.beginPath(); cx.moveTo(WALL, CB); cx.lineTo(SX - SLOT, CB); cx.lineTo(SX - SLOT, CB + CH);
+    cx.moveTo(SX + SLOT, CB + CH); cx.lineTo(SX + SLOT, CB); cx.lineTo(W - WALL, CB); cx.stroke();
+    cx.strokeStyle = '#ffd28f'; cx.lineWidth = 2.6; cx.lineCap = 'round';
+    cx.beginPath(); cx.moveTo(SX - SLOT, CB + CH); cx.lineTo(SX - SLOT, CB); cx.moveTo(SX + SLOT, CB); cx.lineTo(SX + SLOT, CB + CH); cx.stroke();
+    const ch = cx.createLinearGradient(0, CB, 0, CB + CH);
+    ch.addColorStop(0, 'rgba(255,148,64,.22)'); ch.addColorStop(1, 'rgba(255,148,64,0)');
+    cx.fillStyle = ch; cx.fillRect(SX - SLOT, CB, 2 * SLOT, CH);
+    const [bx0, by0, br0] = BUMPER;
+    cx.fillStyle = 'rgba(255,148,64,.16)'; cx.beginPath(); cx.arc(bx0, by0, br0 + 7, 0, Math.PI * 2); cx.fill();
+    const bg = cx.createLinearGradient(0, by0 - br0, 0, by0 + br0); bg.addColorStop(0, '#ffd28f'); bg.addColorStop(1, '#ff5f2e');
+    cx.fillStyle = bg; cx.beginPath(); cx.arc(bx0, by0, br0, 0, Math.PI * 2); cx.fill();
+    if (bumpFlash > 0) {
+      cx.strokeStyle = `rgba(255,242,217,${bumpFlash})`; cx.lineWidth = 2;
+      cx.beginPath(); cx.arc(bx0, by0, br0 + 5, 0, Math.PI * 2); cx.stroke(); bumpFlash = Math.max(0, bumpFlash - dtReal * 7);
+    }
+    cx.fillStyle = 'rgba(255,246,230,.8)'; cx.beginPath(); cx.arc(bx0 - 2.5, by0 - 2.5, 2.4, 0, Math.PI * 2); cx.fill();
+
+    wallHits = wallHits.filter(h => h.life > 0);
+    for (const h of wallHits) {
+      cx.fillStyle = `rgba(255,242,217,${h.life})`;
+      if (h.v) cx.fillRect(h.x - 1.5, h.y - 11, 3, 22); else cx.fillRect(h.x - 11, h.y - 1.5, 22, 3);
+      h.life -= dtReal * 3.5;
+    }
+
+    cx.fillStyle = '#171822';
+    for (const [x, y] of empties) { rr(x, y, SIZE, SIZE, 3); cx.fill(); }
+    for (const k of bricks) {
+      if (k.hp <= 0) continue;
+      const col = SHADE[shade(k.hp)];
+      cx.fillStyle = col; rr(k.x, k.y, SIZE, SIZE, 3); cx.fill();
+      cx.fillStyle = (col === SHADE[2] || col === SHADE[3]) ? '#07080c' : '#f4eee3';
+      num(k.hp, k.x + SIZE / 2, k.y + SIZE / 2);
+      if (k.flash > 0) { cx.fillStyle = `rgba(255,246,230,${k.flash * .85})`; rr(k.x, k.y, SIZE, SIZE, 3); cx.fill(); k.flash = Math.max(0, k.flash - dtReal * 8); }
+    }
+
+    // ground + launcher
+    const lg = cx.createLinearGradient(WALL, 0, W - WALL, 0);
+    lg.addColorStop(0, 'rgba(255,148,64,.45)'); lg.addColorStop(.5, 'rgba(255,148,64,.8)'); lg.addColorStop(1, 'rgba(255,148,64,.45)');
+    cx.fillStyle = lg; cx.fillRect(WALL, FLOOR - .6, W - 2 * WALL, 1.8);
+    if (!flying && aim != null) {
+      cx.save(); cx.strokeStyle = '#ffd28f'; cx.lineWidth = 2; cx.setLineDash([2, 9]); cx.lineCap = 'round';
+      cx.beginPath(); cx.moveTo(launcherX, FLOOR - 12); cx.lineTo(launcherX + Math.cos(aim) * 260, FLOOR - 12 - Math.sin(aim) * 260); cx.stroke(); cx.restore();
+    }
+    cx.fillStyle = 'rgba(255,148,64,.22)'; cx.beginPath(); cx.ellipse(launcherX, FLOOR, 36, 8, 0, 0, Math.PI * 2); cx.fill();
+    const fg = cx.createLinearGradient(0, FLOOR - 15, 0, FLOOR);
+    fg.addColorStop(0, '#ffd28f'); fg.addColorStop(1, '#ff5f2e');
+    cx.fillStyle = fg; cx.beginPath(); cx.arc(launcherX, FLOOR + 1, 15, Math.PI, 0); cx.fill();
+    cx.fillStyle = '#fff6e6'; cx.globalAlpha = .65 + .35 * Math.sin(performance.now() / 180);
+    cx.beginPath(); cx.arc(launcherX, FLOOR - 6, 3.4, 0, Math.PI * 2); cx.fill(); cx.globalAlpha = 1;
+    if (!flying) {
+      cx.fillStyle = '#8a8693'; cx.font = '12px "JetBrains Mono", monospace'; cx.textAlign = 'center';
+      cx.fillText('×' + BALLS, launcherX, FLOOR + 30);
+    }
+
+    // embers
+    for (const b of balls) {
+      if (b.done) continue;
+      b.trail.push([b.x, b.y]); if (b.trail.length > 6) b.trail.shift();
+      for (let i = 0; i < b.trail.length; i++) {
+        const [tx, ty] = b.trail[i];
+        cx.fillStyle = `rgba(255,148,64,${(i + 1) / b.trail.length * .22})`;
+        cx.beginPath(); cx.arc(tx, ty, R * (i + 1) / b.trail.length * 1.6, 0, Math.PI * 2); cx.fill();
+      }
+      const age = b.inside == null ? 0 : clock - b.inside;
+      cx.globalAlpha = age > LIFE - .8 ? Math.max(.1, (LIFE - age) / .8) : 1;
+      cx.fillStyle = '#fff6e6'; cx.beginPath(); cx.arc(b.x, b.y, R, 0, Math.PI * 2); cx.fill();
+      cx.globalAlpha = 1;
+    }
+    // sparks
+    particles = particles.filter(p => p.life > 0);
+    for (const p of particles) {
+      p.x += p.vx * dtReal; p.y += p.vy * dtReal; p.vy += 160 * dtReal; p.vx *= .985; p.life -= dtReal * 1.25;
+      cx.strokeStyle = p.col; cx.globalAlpha = Math.max(0, p.life); cx.lineWidth = 1.6; cx.lineCap = 'round';
+      cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(p.x - p.vx * .03, p.y - p.vy * .03); cx.stroke();
+    }
+    cx.globalAlpha = 1;
+  }
+
+  function loop(now) {
+    const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+    if (flying) {
+      acc += dt * speed;
+      let guard = 0;
+      while (acc >= DT && flying && guard++ < 2000) { step(); acc -= DT; }
+    } else acc = 0;
+    draw(dt);
+    requestAnimationFrame(loop);
+  }
+
+  load().then(d => { data = d; reset(); requestAnimationFrame(loop); });
+})();
+</script>
+</body>
+</html>

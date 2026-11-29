@@ -1,6 +1,7 @@
-# Generates the contribution-fireworks SVG used in README.md and publishes it
-# to the `fireworks_svg` branch:
-#   https://raw.githubusercontent.com/wwmogu/wwmogu/fireworks_svg/contribution-fireworks.svg
+# Simulates the "Contribution" ball-breaker match from the contribution calendar and
+# publishes it to the `contribution_game` branch:
+#   contribution-game.svg  — the self-playing replay shown in README.md
+#   contributions.json     — the bricks for the playable version (docs/index.html, GitHub Pages)
 # (Replaces the old contribution-snake workflow.)
 name: generate animation
 
@@ -17,12 +18,12 @@ on:
     branches:
       - main
 
-# needed to push the generated SVG to the fireworks_svg branch
+# needed to push the generated files to the contribution_game branch
 permissions:
   contents: write
 
 concurrency:
-  group: fireworks
+  group: contribution-game
   cancel-in-progress: true
 
 jobs:
@@ -38,16 +39,16 @@ jobs:
           python-version: "3.12"
 
       # tools/game.py has no dependencies; it reads the public contribution calendar
-      - name: Generate fireworks from contribution grid
+      - name: Simulate the match from the contribution grid
         run: |
           mkdir -p dist
-          python tools/game.py --user "${{ github.repository_owner }}" --out dist/contribution-fireworks.svg
+          python tools/game.py --user "${{ github.repository_owner }}" --out dist/contribution-game.svg --json dist/contributions.json
 
-      - name: Push SVG to the fireworks_svg branch
+      - name: Push the replay and data to the contribution_game branch
         uses: crazy-max/ghaction-github-pages@v5
         with:
-          target_branch: fireworks_svg
+          target_branch: contribution_game
           build_dir: dist
-          commit_message: "chore: update contribution fireworks"
+          commit_message: "chore: update contribution game"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
