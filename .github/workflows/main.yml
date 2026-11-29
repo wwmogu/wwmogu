@@ -1,7 +1,7 @@
-# Generates the contribution-snake SVGs used in README.md and publishes them
-# to the `snk_svg` branch:
-#   https://raw.githubusercontent.com/wwmogu/wwmogu/snk_svg/github-contribution-grid-snake.svg
-#   https://raw.githubusercontent.com/wwmogu/wwmogu/snk_svg/github-contribution-grid-snake-dark.svg
+# Generates the contribution-fireworks SVG used in README.md and publishes it
+# to the `fireworks_svg` branch:
+#   https://raw.githubusercontent.com/wwmogu/wwmogu/fireworks_svg/contribution-fireworks.svg
+# (Replaces the old contribution-snake workflow.)
 name: generate animation
 
 on:
@@ -17,12 +17,12 @@ on:
     branches:
       - main
 
-# needed to push the generated SVGs to the snk_svg branch
+# needed to push the generated SVG to the fireworks_svg branch
 permissions:
   contents: write
 
 concurrency:
-  group: snake
+  group: fireworks
   cancel-in-progress: true
 
 jobs:
@@ -31,20 +31,23 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      # svg-only variant: same output as Platane/snk@v3, but faster (no Docker image)
-      - name: Generate snake from contribution grid
-        uses: Platane/snk/svg-only@v3
-        with:
-          github_user_name: ${{ github.repository_owner }}
-          outputs: |
-            snk_dist/github-contribution-grid-snake.svg
-            snk_dist/github-contribution-grid-snake-dark.svg?palette=github-dark
+      - uses: actions/checkout@v4
 
-      - name: Push SVGs to the snk_svg branch
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # tools/game.py has no dependencies; it reads the public contribution calendar
+      - name: Generate fireworks from contribution grid
+        run: |
+          mkdir -p dist
+          python tools/game.py --user "${{ github.repository_owner }}" --out dist/contribution-fireworks.svg
+
+      - name: Push SVG to the fireworks_svg branch
         uses: crazy-max/ghaction-github-pages@v5
         with:
-          target_branch: snk_svg
-          build_dir: snk_dist
-          commit_message: "chore: update contribution snake"
+          target_branch: fireworks_svg
+          build_dir: dist
+          commit_message: "chore: update contribution fireworks"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
