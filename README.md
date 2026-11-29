@@ -9,9 +9,7 @@
 
 <div align="center">
 
-# Hi there 👋, I'm wwmogu
-
-Build for fun, live for joy.
+# Build for fun, live for joy.
 
 <!-- The basic: C++, where it all starts. The timeline starts here. -->
 <img src="./assets/root.svg" width="340" alt="C++" />
