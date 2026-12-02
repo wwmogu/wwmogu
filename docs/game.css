@@ -1,0 +1,73 @@
+:root {
+  color-scheme: light dark;
+  --paper: #fff;
+  --ink: #191919;
+  --quiet: #656565;
+  --line: #bcbcbc;
+  --ghost: #e8e8e8;
+  --one: #b6b6b6;
+  --two: #838383;
+  --three: #525252;
+  --four: #202020;
+  --edge: #666; --deck: #d5d5d3; --glass: #f7f7f6; --inner: #a0a09e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0d1117; --ink: #f4f4f4; --quiet: #bcbcbc; --line: #626262;
+    --ghost: #303030; --one: #686868; --two: #959595; --three: #bebebe; --four: #ededed;
+    --edge: #828381; --deck: #3e3f40; --glass: #191a1b; --inner: #626361;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 240px; color: var(--ink); background: var(--paper); font: 14px/1.5 ui-monospace, Consolas, monospace; }
+main { width: min(620px, calc(100% - 24px)); margin: 0 auto; padding: clamp(18px, 5vh, 52px) 0 24px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[hidden] { display: none !important; }
+.court-wrap { position: relative; }
+#court { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; outline-offset: 3px; }
+#case-edge { fill: var(--edge); stroke: var(--edge); }
+#case-deck { fill: var(--deck); stroke: var(--edge); stroke-width: 1.1; }
+#case-glass { fill: var(--glass); stroke: var(--inner); }
+.ghost { fill: var(--ghost); }
+.level-1 { fill: var(--one); }
+.level-2 { fill: var(--two); }
+.level-3 { fill: var(--three); }
+.level-4 { fill: var(--four); }
+.etch { fill: none; stroke: white; stroke-width: .7; opacity: .25; }
+#ball, #paddle { fill: var(--ink); }
+#aim { fill: none; stroke: var(--quiet); stroke-width: 1; stroke-dasharray: 2 5; }
+#notice { position: absolute; inset: 56% 12px auto; margin: 0; text-align: center; font-size: clamp(17px, 3.5vw, 28px); letter-spacing: -.06em; pointer-events: none; }
+.bar { display: flex; align-items: center; justify-content: space-between; min-height: 49px; gap: 6px; padding: 0 3px; }
+.meters, .meters > span, .actions, #lives { display: flex; align-items: center; }
+.meters { gap: 18px; color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; }
+.meters > span { gap: 6px; }
+.meters svg { width: 15px; height: 15px; }
+#lives { gap: 4px; }
+#lives i { display: block; width: 6px; height: 6px; border: 1px solid var(--quiet); border-radius: 50%; }
+#lives .available { background: var(--quiet); }
+button { font: inherit; color: var(--ink); background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.actions { gap: 2px; }
+.actions button { display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 5px; }
+.actions button:hover, .actions button:active, .actions .is-pressed { background: var(--ghost); }
+.actions svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+#play-symbol { fill: currentColor; stroke: none; }
+button:disabled { opacity: .35; cursor: default; }
+button:focus-visible, #court:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.actions .touch-steer { display: none; touch-action: none; }
+#instructions { margin: 2px 4px 10px; color: var(--quiet); max-width: 72ch; font-size: 12px; }
+#keyboard { position: relative; width: 100%; aspect-ratio: 760 / 282; margin: clamp(0px, 1.2vw, 12px) auto 0; user-select: none; }
+#keyboard img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.key { position: absolute; padding: 0; border: none; border-radius: 5px; touch-action: none; }
+.key.is-pressed, .key:active { background: color-mix(in srgb, var(--ink) 19%, transparent); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.key:focus-visible { outline-offset: -2px; }
+.splinter { stroke: var(--ink); stroke-width: 1.6; pointer-events: none; animation: chip .20s ease-out both; }
+@keyframes chip { from { opacity: .9; } to { transform: translate(var(--vx),var(--vy)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .splinter { display: none; animation: none; } }
+@media (pointer: coarse), (max-width: 640px) {
+  .actions .touch-steer { display: grid; }
+  .actions button { width: 44px; height: 44px; }
+  .actions { gap: 0; }
+  .meters { gap: 10px; }
+  #keyboard { margin-top: 9px; }
+}
+@media (max-width: 340px) { main { width: calc(100% - 12px); } .meters { gap: 5px; } .bar { padding: 0; } }

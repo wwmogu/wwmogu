@@ -1,8 +1,8 @@
-# Simulates the "Contribution" ball-breaker match from the contribution calendar and
-# publishes it to the `contribution_game` branch:
-#   contribution-game.svg  — the self-playing replay shown in README.md
-#   contributions.json     — the bricks for the playable version (docs/index.html, GitHub Pages)
-# (Replaces the old contribution-snake workflow.)
+# Publishes the profile activity charts and ball-breaker match to `contribution_game`.
+#   activity-wide.svg, activity-compact.svg — self-theming README contribution calendars
+#   activity-days.json    — dates, counts and intensity levels for both charts
+#   contribution-game.svg  — the wide replay at its original public URL
+#   contributions.json     — legacy 53-week [column, weekday, level] data for older clients
 name: generate animation
 
 on:
@@ -38,13 +38,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      # tools/game.py has no dependencies; it reads the public contribution calendar
-      - name: Simulate the match from the contribution grid
-        run: |
-          mkdir -p dist
-          python tools/game.py --user "${{ github.repository_owner }}" --out dist/contribution-game.svg --json dist/contributions.json
+      - name: Check the shared board and keyboard
+        run: python -m unittest discover -s tests
 
-      - name: Push the replay and data to the contribution_game branch
+      - name: Render the calendars and shared game data
+        run: python tools/refresh_activity.py --out dist --user "${{ github.repository_owner }}"
+
+      - name: Publish the activity charts, replay and data to the contribution_game branch
         uses: crazy-max/ghaction-github-pages@v5
         with:
           target_branch: contribution_game
